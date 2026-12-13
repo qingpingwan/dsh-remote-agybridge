@@ -48,15 +48,34 @@
 
 > 安装地址只包含公开仓库，不含任何账号令牌。请勿在插件地址中粘贴 GitHub PAT、SSH 私钥或其他凭据。
 
-### 方法二：克隆后本地安装
+### 方法二：终端 `dsh` 命令安装
+
+在终端（PowerShell / Shell）中直接执行：
+
+```powershell
+dsh plugin --profile web add github:qingpingwan/dsh-remote-agybridge
+```
+
+也可以使用完整 Git 地址：
+
+```powershell
+dsh plugin --profile web add https://github.com/qingpingwan/dsh-remote-agybridge.git
+```
+
+> 如使用其他 profile（例如 `tui`），请将 `--profile web` 替换为对应的 profile 名称。
+
+安装完成后重启 DSH，并打开 **设置 → 远程agy桥接** 确认状态正常、逐台点击「测试」，然后新开 Antigravity 对话或重启已有的 Antigravity CLI 进程。
+
+### 方法三：克隆后本地安装
 
 适合需要审阅或修改源码的情况：
 
 ```powershell
 git clone https://github.com/qingpingwan/dsh-remote-agybridge.git
+dsh plugin --profile web add ./dsh-remote-agybridge
 ```
 
-然后在 DSH **设置 → 插件 → 添加插件** 中选择克隆得到的插件目录，或在插件管理工具中安装该绝对目录。
+也可以在 DSH **设置 → 插件 → 添加插件** 中直接选择克隆得到的插件目录。
 
 ## 使用
 
@@ -72,13 +91,24 @@ git clone https://github.com/qingpingwan/dsh-remote-agybridge.git
 
 ## 更新
 
-使用 DSH 插件管理的更新功能；如当前安装方式不支持直接更新，可移除旧安装后重新执行「从 GitHub 安装」，然后重启 DSH。
+在终端执行：
+
+```powershell
+dsh plugin --profile web update dsh-remote-agybridge
+```
+
+也可重新执行 `dsh plugin --profile web add github:qingpingwan/dsh-remote-agybridge`，或在 DSH 插件管理界面中更新，然后重启 DSH。
 
 更新后请重新打开 **远程agy桥接** 检查状态，并重启已有的 Antigravity CLI 会话。
 
 ## 卸载
 
-1. 在 DSH 插件管理中禁用或移除本插件。
+1. 在 DSH 插件管理中禁用或移除本插件，或在终端执行：
+
+   ```powershell
+   dsh plugin --profile web remove dsh-remote-agybridge
+   ```
+
 2. 重启 DSH 和已有的 Antigravity CLI 会话。
 3. 插件卸载时会按原文件状态清理自己添加的 MCP 与 Hook 条目，不会回滚其他程序随后做出的修改。
 
