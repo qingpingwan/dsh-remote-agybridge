@@ -20,10 +20,12 @@
 ## 安全策略
 
 - 路由优先级：`Hook cwd` > `arguments.workspace_cwd` > 显式 `params.cwd` > 显式 `sessionId`。
-- 存在多个远程镜像且没有有效归属时直接拒绝执行，不猜测主机，也不盲信可能过期的 `DSH_MCP_SESSION`。
+- 存在多个远程镜像且没有有效归属时直接拒绝执行，不猜测主机，也不盲信可能过期的 `DSH_MCP_SESSION`；所有路由报错均不枚举本机其他镜像或主机信息。
+- 当 Hook 已绑定当前工作区镜像时，若调用传入与该镜像不一致的 `workspace_cwd` / `cwd`，直接拒绝跨工作区访问，且对不存在路径返回一致报错（不暴露其他镜像是否存在）。
+- 当 Hook 上报的 `cwd` 为普通本地目录或 `workspacePaths` 包含多个镜像时，不会从共享进程池的 `workspacePaths` 隐式回退到其他远程镜像。
 - 支持从镜像子目录向上查找 `.dsh-remote-meta.json`。
 - 桥接接口仅接受回环地址并校验 Bearer 令牌。
-- 默认不暴露 `rw_connect`、`rw_memory_write`、`rw_memory_export`、`rw_memory_peer`。
+- 默认不暴露 `rw_machines`、`rw_connect`、`rw_memory_list`、`rw_memory_search`、`rw_memory_write`、`rw_memory_export`、`rw_memory_peer`。
 
 ## 设置页
 

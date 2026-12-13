@@ -21,7 +21,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const PROTOCOL_VERSION = '2024-11-05'
-const SERVER_INFO = { name: 'dsh-remote-agybridge', version: '0.3.2' }
+const SERVER_INFO = { name: 'dsh-remote-agybridge', version: '0.3.3' }
 const MAX_RESPONSE_BYTES = 32 * 1024 * 1024
 const REQUEST_TIMEOUT_MS = Number(process.env.DSH_MCP_TIMEOUT_MS || 660000)
 const HOOK_TIMEOUT_MS = Number(process.env.DSH_HOOK_TIMEOUT_MS || 2500)

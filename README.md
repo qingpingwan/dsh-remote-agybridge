@@ -89,7 +89,8 @@ git clone https://github.com/qingpingwan/dsh-remote-agybridge.git
 - 仓库不包含真实服务器地址、SSH 用户名、个人目录、访问令牌或私钥。
 - 运行时令牌由本机随机生成，仅保存在本机运行时配置中，不包含在仓库或 GitHub 安装地址中。
 - `/status`、`/tools`、`/call`、`/mcp` 和 Hook 等桥接接口只接受回环请求，并校验 Bearer 令牌。
-- 默认不暴露 `rw_connect` 及远程记忆写入类工具，防止单个会话改写全局机器选择。
+- 默认不暴露 `rw_connect`、`rw_machines` 及跨机共享记忆类工具（`rw_memory_*`），且路由报错不会枚举其他服务器信息，防止单个工作区窥探或改写其他主机。
+- 当 `PreToolUse` Hook 已确定当前工作区镜像时，若调用显式传入指向其他工作区的 `workspace_cwd`，桥接会直接拒绝（不返回其他服务器是否存在）。
 - 插件桥接的是远程命令和文件工具；使用时仍应像操作终端一样审慎检查模型发起的命令。
 
 ## 离线测试

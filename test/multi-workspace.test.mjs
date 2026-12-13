@@ -78,6 +78,9 @@ function makeFixture() {
           },
         },
         { name: 'rw_connect', description: 'Connect machine', parameters: { type: 'object', properties: {} } },
+        { name: 'rw_machines', description: 'List machines', parameters: { type: 'object', properties: {} } },
+        { name: 'rw_memory_list', description: 'List shared memory', parameters: { type: 'object', properties: {} } },
+        { name: 'rw_memory_search', description: 'Search shared memory', parameters: { type: 'object', properties: {} } },
         { name: 'rw_memory_write', description: 'Write memory', parameters: { type: 'object', properties: {} } },
       ],
       execute: async ({ calls, agent }) => {
@@ -125,7 +128,7 @@ function runHookProcess(stateFile, pid, stdinPayload) {
   })
 }
 
-test('schema injection adds workspace_cwd, strips it before dsh-remote, and blocks rw_connect by default', async () => {
+test('schema injection adds workspace_cwd, strips it before dsh-remote, and blocks cross-server tools by default', async () => {
   const fx = makeFixture()
   try {
     const config = normalize({ logCalls: false })
@@ -134,7 +137,18 @@ test('schema injection adds workspace_cwd, strips it before dsh-remote, and bloc
     assert.ok(names.includes('rw_info'))
     assert.ok(names.includes('rw_exec'))
     assert.ok(!names.includes('rw_connect'), 'rw_connect must be in default denylist')
+    assert.ok(!names.includes('rw_machines'), 'rw_machines must be in default denylist')
+    assert.ok(!names.includes('rw_memory_list'), 'rw_memory_list must be in default denylist')
+    assert.ok(!names.includes('rw_memory_search'), 'rw_memory_search must be in default denylist')
     assert.ok(!names.includes('rw_memory_write'), 'rw_memory_write must be in default denylist')
+
+    const deniedMachines = await executeCall(fx.ctx, config, {
+      name: 'rw_machines',
+      arguments: { workspace_cwd: fx.mirrorA },
+    }, { rootDir: fx.wsRoot })
+    assert.equal(deniedMachines.ok, false)
+    assert.match(deniedMachines.error, /not exposed/i)
+    assert.equal(fx.executedCalls.length, 0)
 
     const infoSchema = tools.find(t => t.name === 'rw_info').inputSchema
     assert.equal(infoSchema.type, 'object')
@@ -181,8 +195,53 @@ test('multi-workspace Fail-Closed rejects ambiguous calls even when stale envSes
     assert.equal(res.ok, false)
     assert.equal(res.failClosed, true)
     assert.match(res.error, /Ambiguous remote workspace/i)
+    assert.ok(!res.error.includes('Available mirrors'), 'error must not enumerate available mirrors')
+    assert.ok(!res.error.includes(HOST_A) && !res.error.includes(HOST_B), 'error must not leak other server hosts')
+    assert.ok(!res.error.includes(fx.mirrorA) && !res.error.includes(fx.mirrorB), 'error must not leak mirror paths')
     assert.equal(fx.executedCalls.length, 0)
     assert.equal(hookStore.stats.failClosedRejects, 1)
+
+    const badArg = await executeCall(fx.ctx, config, {
+      name: 'rw_info',
+      arguments: { workspace_cwd: fx.base },
+    }, { rootDir: fx.wsRoot, hookStore })
+    assert.equal(badArg.ok, false)
+    assert.ok(!badArg.error.includes('Available mirrors'), 'invalid workspace_cwd error must not enumerate mirrors')
+    assert.ok(!badArg.error.includes(HOST_A) && !badArg.error.includes(HOST_B), 'invalid workspace_cwd error must not leak hosts')
+    assert.equal(fx.executedCalls.length, 0)
+  } finally {
+    fx.cleanup()
+  }
+})
+
+test('resolveHookMirror does not leak pooled workspacePaths mirrors when session cwd is local or ambiguous', () => {
+  const fx = makeFixture()
+  try {
+    const hookStore = createHookStore({ rootDir: fx.wsRoot })
+
+    const localEntry = hookStore.record({
+      toolName: 'rw_info',
+      cwd: fx.base,
+      workspacePaths: [fx.mirrorA, fx.mirrorB, fx.base],
+      arguments: {},
+    })
+    assert.equal(localEntry.mirrorDir, null, 'local cwd must not fall back to another mirror from pooled workspacePaths')
+
+    const multiWpEntry = hookStore.record({
+      toolName: 'rw_info',
+      cwd: '',
+      workspacePaths: [fx.mirrorA, fx.mirrorB],
+      arguments: {},
+    })
+    assert.equal(multiWpEntry.mirrorDir, null, 'empty cwd with multiple workspacePaths mirrors must not guess')
+
+    const singleWpEntry = hookStore.record({
+      toolName: 'rw_info',
+      cwd: '',
+      workspacePaths: [fx.mirrorA, fx.subA],
+      arguments: {},
+    })
+    assert.ok(singleWpEntry.mirrorDir && singleWpEntry.mirrorDir.toLowerCase() === path.resolve(fx.mirrorA).toLowerCase())
   } finally {
     fx.cleanup()
   }
@@ -361,19 +420,54 @@ test('end-to-end concurrent stdio bridge + PreToolUse hooks (sidechannel & overw
     assert.equal(resOw.result.isError, false)
     assert.match(resOw.result.content[0].text, new RegExp(`host=${HOST_B.replaceAll('.', '\\.')}`))
 
-    // 5. Hook overrides mismatched workspace_cwd when hook cwd is a valid mirror
+    // 5. Cross-workspace mismatch between hook cwd and workspace_cwd is denied without leaking other mirrors
     await runHookProcess(stateSidechannel, process.pid, {
       cwd: fx.mirrorB,
       workspacePaths: [fx.mirrorB],
       conversationId: 'conv-b3',
       toolCall: {
-        id: 'tc-override',
+        id: 'tc-cross-mirror',
         name: 'rw_info',
         args: { workspace_cwd: fx.mirrorA },
       },
     })
-    const resOverride = await rpc(5, 'tools/call', { name: 'rw_info', arguments: { workspace_cwd: fx.mirrorA } })
-    assert.match(resOverride.result.content[0].text, new RegExp(`host=${HOST_B.replaceAll('.', '\\.')}`), 'authoritative hook cwd must win over model arg')
+    const resCross = await rpc(5, 'tools/call', { name: 'rw_info', arguments: { workspace_cwd: fx.mirrorA } })
+    assert.equal(resCross.result.isError, true, 'cross-mirror workspace_cwd must be rejected')
+    assert.match(resCross.result.content[0].text, /Cross-workspace remote access is denied/i)
+    assert.ok(!resCross.result.content[0].text.includes(HOST_A) && !resCross.result.content[0].text.includes(HOST_B))
+
+    // 6. Non-existent guessed workspace_cwd under hook cwd returns the exact same error (no existence oracle)
+    await runHookProcess(stateSidechannel, process.pid, {
+      cwd: fx.mirrorB,
+      workspacePaths: [fx.mirrorB],
+      conversationId: 'conv-b4',
+      toolCall: {
+        id: 'tc-probe-path',
+        name: 'rw_info',
+        args: { workspace_cwd: path.join(fx.wsRoot, '192.0.2.250-nobody-22', 'nobody') },
+      },
+    })
+    const resProbe = await rpc(6, 'tools/call', {
+      name: 'rw_info',
+      arguments: { workspace_cwd: path.join(fx.wsRoot, '192.0.2.250-nobody-22', 'nobody') },
+    })
+    assert.equal(resProbe.result.isError, true)
+    assert.equal(resProbe.result.content[0].text, resCross.result.content[0].text, 'must not expose whether another mirror exists')
+
+    // 7. Matching subdirectory workspace_cwd under hook cwd succeeds on its own bound mirror
+    await runHookProcess(stateSidechannel, process.pid, {
+      cwd: fx.mirrorA,
+      workspacePaths: [fx.mirrorA],
+      conversationId: 'conv-a2',
+      toolCall: {
+        id: 'tc-same-mirror',
+        name: 'rw_info',
+        args: { workspace_cwd: fx.subA },
+      },
+    })
+    const resSame = await rpc(7, 'tools/call', { name: 'rw_info', arguments: { workspace_cwd: fx.subA } })
+    assert.equal(resSame.result.isError, false)
+    assert.match(resSame.result.content[0].text, new RegExp(`host=${HOST_A.replaceAll('.', '\\.')}`))
   } finally {
     child.stdin.end()
     await new Promise(r => setTimeout(r, 100))

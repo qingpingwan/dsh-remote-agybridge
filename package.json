@@ -1,6 +1,6 @@
 {
   "name": "dsh-remote-agybridge",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "private": true,
   "type": "module",
   "description": "将 dsh-remote 远程工具桥接到 Antigravity CLI，支持多工作区独立连接与并行执行。",

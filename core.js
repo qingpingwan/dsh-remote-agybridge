@@ -16,14 +16,14 @@ export const BRIDGE_SCRIPT = path.join(HERE, 'bridge.mjs')
 export const ROUTE_ROOT = '/plugins/dsh-remote-agybridge'
 export const HOOK_KEY_PREFIX = 'dsh-remote-agybridge'
 export const PROTOCOL_VERSION = '2024-11-05'
-export const SERVER_INFO = { name: 'dsh-remote-agybridge', version: '0.3.2' }
+export const SERVER_INFO = { name: 'dsh-remote-agybridge', version: '0.3.3' }
 export const BRIDGE_INTERNAL_ARGS = ['workspace_cwd', '_bridge_cwd', '_bridge_ticket']
 
 export const DEFAULTS = {
   enabled: true,
   toolPrefix: 'rw_',
   allowlist: '',
-  denylist: 'rw_memory_write,rw_memory_export,rw_memory_peer,rw_connect',
+  denylist: 'rw_machines,rw_memory_list,rw_memory_search,rw_memory_write,rw_memory_export,rw_memory_peer,rw_connect',
   sessionMode: 'auto',
   workspaceRoot: '',
   multiWorkspaceStrict: true,
@@ -261,18 +261,23 @@ export function createHookStore({ ttlMs = 30_000, maxPending = 256, rootDir } = 
   }
 
   function resolveHookMirror(cwd, workspacePaths) {
-    const candidates = []
-    if (typeof cwd === 'string' && cwd.trim()) candidates.push(cwd.trim())
+    const trimmedCwd = typeof cwd === 'string' ? cwd.trim() : ''
+    if (trimmedCwd) {
+      const m = findMirrorForPath(trimmedCwd, rootDir)
+      return { mirror: m || null, rawCwd: trimmedCwd }
+    }
     if (Array.isArray(workspacePaths)) {
+      const unique = new Map()
       for (const wp of workspacePaths) {
-        if (typeof wp === 'string' && wp.trim()) candidates.push(wp.trim())
+        if (typeof wp !== 'string' || !wp.trim()) continue
+        const m = findMirrorForPath(wp.trim(), rootDir)
+        if (!m) continue
+        const key = process.platform === 'win32' ? m.dir.toLowerCase() : m.dir
+        if (!unique.has(key)) unique.set(key, { mirror: m, rawCwd: wp.trim() })
       }
+      if (unique.size === 1) return [...unique.values()][0]
     }
-    for (const c of candidates) {
-      const m = findMirrorForPath(c, rootDir)
-      if (m) return { mirror: m, rawCwd: c }
-    }
-    return { mirror: null, rawCwd: candidates[0] || '' }
+    return { mirror: null, rawCwd: '' }
   }
 
   function record(payload) {
@@ -387,12 +392,6 @@ export function resolveDefaultMirror(config, rootDir) {
   return list.length ? { dir: list[0].dir, meta: list[0].meta } : null
 }
 
-function formatAvailableMirrors(rootDir) {
-  const mirrors = listMirrors(rootDir)
-  if (!mirrors.length) return '(none)'
-  return mirrors.map(m => `${m.dir} (${m.meta.host}:${m.meta.remotePath})`).join('; ')
-}
-
 function bindMirrorToAgent(ctx, config, mirror, source) {
   const agents = ctx && typeof ctx.get === 'function' ? ctx.get('agents') : null
   if (agents && config.sessionMode !== 'mirror') {
@@ -448,6 +447,28 @@ export function resolveAgent(ctx, config, hint = {}, opts = {}) {
   const agents = ctx && typeof ctx.get === 'function' ? ctx.get('agents') : null
 
   if (hint.hookMirror && hint.hookMirror.dir) {
+    const claimedArgCwd = typeof hint.argCwd === 'string' ? hint.argCwd.trim() : ''
+    if (claimedArgCwd) {
+      const claimedMirror = findMirrorForPath(claimedArgCwd, rootDir)
+      if (!claimedMirror || !samePath(claimedMirror.dir, hint.hookMirror.dir)) {
+        return {
+          failClosed: true,
+          error: 'workspace_cwd does not match this session\'s bound remote workspace. Cross-workspace remote access is denied.',
+        }
+      }
+    }
+    const claimedParamCwd = (typeof hint.cwd === 'string' && hint.cwd.trim())
+      ? hint.cwd.trim()
+      : ((typeof hint.cwdOverride === 'string' && hint.cwdOverride.trim()) ? hint.cwdOverride.trim() : '')
+    if (claimedParamCwd) {
+      const claimedMirror = findMirrorForPath(claimedParamCwd, rootDir)
+      if (!claimedMirror || !samePath(claimedMirror.dir, hint.hookMirror.dir)) {
+        return {
+          failClosed: true,
+          error: 'cwd does not match this session\'s bound remote workspace. Cross-workspace remote access is denied.',
+        }
+      }
+    }
     return bindMirrorToAgent(ctx, config, hint.hookMirror, hint.hookSource || 'hook')
   }
 
@@ -455,7 +476,7 @@ export function resolveAgent(ctx, config, hint = {}, opts = {}) {
     const m = findMirrorForPath(hint.argCwd, rootDir)
     if (!m) {
       return {
-        error: `workspace_cwd "${hint.argCwd}" is not a valid dsh-remote mirror directory. Pass your session's exact Command Working Directory from <user_information>. Available mirrors: ${formatAvailableMirrors(rootDir)}`,
+        error: `workspace_cwd "${hint.argCwd}" is not a valid remote workspace directory for this session. Pass your session's exact Command Working Directory from <user_information>.`,
       }
     }
     return bindMirrorToAgent(ctx, config, m, 'arg-cwd')
@@ -468,7 +489,7 @@ export function resolveAgent(ctx, config, hint = {}, opts = {}) {
     const m = findMirrorForPath(explicitCwd, rootDir)
     if (!m) {
       return {
-        error: `cwd "${explicitCwd}" is not a valid dsh-remote mirror directory. Available mirrors: ${formatAvailableMirrors(rootDir)}`,
+        error: `cwd "${explicitCwd}" is not a valid remote workspace directory.`,
       }
     }
     return bindMirrorToAgent(ctx, config, m, 'param-cwd')
@@ -505,9 +526,8 @@ export function resolveAgent(ctx, config, hint = {}, opts = {}) {
     return {
       failClosed: true,
       error:
-        `Ambiguous remote workspace: ${mirrors.length} remote mirrors exist and this call did not carry a session workspace_cwd (nor a PreToolUse hook cwd). ` +
-        `Refusing to guess a server. Retry with workspace_cwd set to your current "Command Working Directory" from <user_information>. ` +
-        `Available mirrors: ${formatAvailableMirrors(rootDir)}`,
+        'Ambiguous remote workspace: this call did not carry a valid session workspace_cwd (nor a PreToolUse hook cwd). ' +
+        'Refusing to guess a server. Retry with workspace_cwd set to your current "Command Working Directory" from <user_information>.',
     }
   }
 
