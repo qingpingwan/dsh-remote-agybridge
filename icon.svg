@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Remote Antigravity bridge">
+  <rect width="64" height="64" rx="14" fill="#1f6feb"/>
+  <circle cx="16" cy="20" r="5.5" fill="none" stroke="#ffffff" stroke-width="2.8"/>
+  <circle cx="16" cy="44" r="5.5" fill="none" stroke="#ffffff" stroke-width="2.8"/>
+  <circle cx="48" cy="20" r="5.5" fill="none" stroke="#ffffff" stroke-width="2.8"/>
+  <circle cx="48" cy="44" r="5.5" fill="none" stroke="#ffffff" stroke-width="2.8"/>
+  <path d="M22 20h20M22 44h20M22 22l20 20M22 42l20-20" stroke="#9ecbff" stroke-width="2.2" stroke-linecap="round" opacity="0.85"/>
+  <circle cx="32" cy="32" r="5" fill="#ffffff"/>
+</svg>

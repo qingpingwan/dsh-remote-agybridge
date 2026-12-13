@@ -1,0 +1,87 @@
+{
+  "name": "dsh-remote-agybridge",
+  "version": "0.3.2",
+  "private": true,
+  "type": "module",
+  "description": "将 dsh-remote 远程工具桥接到 Antigravity CLI，支持多工作区独立连接与并行执行。",
+  "license": "MIT",
+  "author": "qingpingwan",
+  "homepage": "https://github.com/qingpingwan/dsh-remote-agybridge#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/qingpingwan/dsh-remote-agybridge.git"
+  },
+  "bugs": {
+    "url": "https://github.com/qingpingwan/dsh-remote-agybridge/issues"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh-plugin",
+    "antigravity",
+    "ssh",
+    "mcp",
+    "remote-workspace"
+  ],
+  "main": "./index.js",
+  "scripts": {
+    "test": "node --test test/multi-workspace.test.mjs",
+    "test:ui": "node test/contrast.mjs && node test/css-audit.mjs"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./icon": "./icon.svg",
+    "./locale/*.json": "./locale/*.json",
+    "./package.json": "./package.json",
+    "./client": "./client.js"
+  },
+  "files": [
+    "index.js",
+    "core.js",
+    "client.js",
+    "bridge.mjs",
+    "cordis.patch.yml",
+    "icon.svg",
+    "locale/",
+    "docs/",
+    "README.md",
+    "LICENSE",
+    "MIGRATION.md",
+    "examples/",
+    "test/"
+  ],
+  "icon": "./icon.svg",
+  "engines": {
+    "dsh": ">=0.2.2-rc.3 <0.3.0",
+    "node": ">=20"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "manifestVersion": 1,
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale"
+      ]
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.1.0",
+    "@deepseek-ai/dsh-agent": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-host-webserver": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-llm": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-session": "0.2.2-rc.5"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-agent": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-host-webserver": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-session": {
+      "optional": true
+    }
+  }
+}

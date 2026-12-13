@@ -1,0 +1,4 @@
+- insert:
+    - id: remote-agybridge
+      name: dsh-remote-agybridge
+      disabled: !!js "[...ctx.loader.entries()].some(e => e.options.name === 'dsh-remote-agybridge' && e.options.id !== 'remote-agybridge' && !e.disabled)"

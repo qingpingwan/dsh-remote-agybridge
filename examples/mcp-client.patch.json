@@ -1,0 +1,18 @@
+{
+  "//": "Optional second path: let the native DSH agent consume the same bridge through the official MCP client. The Antigravity CLI path needs none of this.",
+  "insert": [
+    {
+      "id": "remote-agybridge-mcp-client",
+      "name": "@deepseek-ai/dsh-mcp-client",
+      "config": {
+        "serverName": "remote_agybridge",
+        "transport": "streamable-http",
+        "url": "http://127.0.0.1:3080/plugins/dsh-remote-agybridge/mcp",
+        "headers": {
+          "authorization": "Bearer <DSH_MCP_TOKEN from ~/.gemini/config/mcp_config.json>"
+        },
+        "failOnStartupError": false
+      }
+    }
+  ]
+}
